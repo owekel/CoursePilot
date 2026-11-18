@@ -10,10 +10,14 @@ def initialize_database(db_path = "data/coursepilot.db"):
     CREATE TABLE IF NOT EXISTS practice_sets (
     id INTEGER PRIMARY KEY,
     course TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    start_page INTEGER,
+    end_page INTEGER,
+    requested_difficulty TEXT,
+    requested_count INTEGER
     );
     """
-        )
+    )
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS questions (
@@ -27,7 +31,23 @@ def initialize_database(db_path = "data/coursepilot.db"):
     FOREIGN KEY (practice_set_id) REFERENCES practice_sets(id)
     );
     """
-        )
+    )
+
+    cursor.execute("PRAGMA table_info(practice_sets)")
+    existing_columns = {row[1] for row in cursor.fetchall()}
+
+    columns_to_add = {
+        "start_page": "INTEGER",
+        "end_page": "INTEGER",
+        "requested_difficulty": "TEXT",
+        "requested_count": "INTEGER"
+    }
+    for column_name, column_type in columns_to_add.items():
+        if column_name not in existing_columns:
+            cursor.execute(
+                f"ALTER TABLE practice_sets ADD COLUMN {column_name} {column_type}"
+            )
+
 
     connection.commit()
     connection.close()
@@ -44,10 +64,14 @@ def save_full_practice_set(practice_set, db_path = "data/coursepilot.db"):
     try:
         course = practice_set["course"]
         created_at = practice_set["created_at"]
+        start_page = practice_set.get("start_page")
+        end_page = practice_set.get("end_page")
+        requested_difficulty = practice_set.get("requested_difficulty")
+        requested_count = practice_set.get("requested_count")
 
         cursor.execute(
-        "INSERT INTO practice_sets (course, created_at) VALUES (?, ?)",
-        (course, created_at)
+        "INSERT INTO practice_sets (course, created_at, start_page, end_page, requested_difficulty, requested_count) VALUES (?, ?, ?, ?, ?, ?)",
+        (course, created_at, start_page, end_page, requested_difficulty, requested_count)
         )   
 
         practice_set_id = cursor.lastrowid
@@ -126,6 +150,10 @@ def load_full_practice_set(practice_set_id, db_path="data/coursepilot.db"):
 
     course = row[1]
     created_at = row[2]
+    start_page = row[3]
+    end_page = row[4]
+    requested_difficulty = row[5]
+    requested_count = row[6]
 
     cursor.execute(
         "SELECT * FROM questions WHERE practice_set_id = ?",
@@ -150,6 +178,10 @@ def load_full_practice_set(practice_set_id, db_path="data/coursepilot.db"):
     practice_set = {
     "course": course,
     "created_at": created_at,
+    "start_page": start_page,
+    "end_page": end_page,
+    "requested_difficulty": requested_difficulty,
+    "requested_count": requested_count,
     "questions": questions
     }
 

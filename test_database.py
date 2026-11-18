@@ -127,6 +127,10 @@ def test_load_full_practice_set(tmp_path):
     practice_set = {
         "course": "MATH 115",
         "created_at": "2026-11-14",
+        "start_page": 60,
+        "end_page": 62,
+        "requested_difficulty": "hard",
+        "requested_count": 2,
         "questions": [
             {
                 "question": "What is 2 + 2?",
@@ -150,4 +154,47 @@ def test_load_full_practice_set(tmp_path):
     loaded_pset = load_full_practice_set(practice_set_id, db_path)
 
     assert loaded_pset == practice_set
+
+
+def test_database_migration(tmp_path):
+    db_path = tmp_path / "migration_test.db"
+
+    connection = sqlite3.connect(db_path)
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        CREATE TABLE practice_sets (
+            id INTEGER PRIMARY KEY,
+            course TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    """)
+
+    cursor.execute(
+        "INSERT INTO practice_sets (course, created_at) VALUES (?, ?)",
+        ("MATH 115", "2026-11-14")
+    )
+
+    connection.commit()
+    connection.close()
+
+    initialize_database(db_path)
+    initialize_database(db_path)
+
+    connection = sqlite3.connect(db_path)
+    cursor = connection.cursor()
+
+    cursor.execute("PRAGMA table_info(practice_sets)")
+    column_names = {row[1] for row in cursor.fetchall()}
+
+    required_columns = {"start_page", "end_page", "requested_difficulty", "requested_count"}
+
+    assert required_columns.issubset(column_names)
+
+    cursor.execute("SELECT course FROM practice_sets")
+    course_name = cursor.fetchone()[0]
+
+    assert course_name == "MATH 115"
+
+    connection.close()
 
