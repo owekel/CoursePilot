@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime
 
 
 def initialize_database(db_path = "data/coursepilot.db"):
@@ -48,6 +49,15 @@ def initialize_database(db_path = "data/coursepilot.db"):
                 f"ALTER TABLE practice_sets ADD COLUMN {column_name} {column_type}"
             )
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS attempts (
+            id INTEGER PRIMARY KEY,
+            question_id INTEGER NOT NULL,
+            is_correct INTEGER NOT NULL CHECK (is_correct IN (0, 1)),
+            attempted_at TEXT NOT NULL,
+            FOREIGN KEY (question_id) REFERENCES questions(id)
+        );
+    """)
 
     connection.commit()
     connection.close()
@@ -148,6 +158,7 @@ def load_full_practice_set(practice_set_id, db_path="data/coursepilot.db"):
         connection.close()
         return None
 
+    
     course = row[1]
     created_at = row[2]
     start_page = row[3]
@@ -166,6 +177,7 @@ def load_full_practice_set(practice_set_id, db_path="data/coursepilot.db"):
 
     for row in question_rows:
         question = {
+            "id": row[0],
             "question": row[2],
             "solution": row[3],
             "difficulty": row[4],
@@ -190,7 +202,31 @@ def load_full_practice_set(practice_set_id, db_path="data/coursepilot.db"):
     return practice_set
 
 
+def record_attempt(question_id, is_correct, db_path="data/coursepilot.db"):
+    connection = sqlite3.connect(db_path)
 
+    try:
+        connection.execute("PRAGMA foreign_keys = ON")
+        cursor = connection.cursor()
+
+        attempted_at = datetime.now().isoformat(timespec="seconds")
+
+        cursor.execute(
+            """
+            INSERT INTO attempts (question_id, is_correct, attempted_at)
+            VALUES (?, ?, ?)
+            """,
+            (question_id, is_correct, attempted_at)
+        )
+
+        attempt_id = cursor.lastrowid
+
+        connection.commit()
+
+        return attempt_id
+
+    finally:
+        connection.close()
 
 
 if __name__ == "__main__":

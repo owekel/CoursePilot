@@ -1,5 +1,5 @@
 import sqlite3, pytest
-from database import initialize_database, save_full_practice_set, get_questions_for_set, load_full_practice_set
+from database import initialize_database, save_full_practice_set, get_questions_for_set, load_full_practice_set, record_attempt
 
 
 def test_save_full_practice_set(tmp_path):
@@ -153,6 +153,9 @@ def test_load_full_practice_set(tmp_path):
 
     loaded_pset = load_full_practice_set(practice_set_id, db_path)
 
+    practice_set["questions"][0]["id"] = 1
+    practice_set["questions"][1]["id"] = 2
+
     assert loaded_pset == practice_set
 
 
@@ -198,3 +201,43 @@ def test_database_migration(tmp_path):
 
     connection.close()
 
+
+def test_record_attempt(tmp_path):
+    db_path = tmp_path / "attempts_test.db"
+    initialize_database(db_path)
+
+    practice_set = {
+        "course": "MATH 115",
+        "created_at": "2026-12-17",
+        "questions": [
+            {
+                "question": "What is 2 + 2?",
+                "solution": "4",
+                "difficulty": "easy",
+                "type": "computational",
+                "topic": "Arithmetic"
+            }
+        ]
+    }
+
+    save_full_practice_set(practice_set, db_path)
+
+    record_attempt(1, False, db_path)
+    record_attempt(1, True, db_path)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        record_attempt(999, True, db_path)
+
+    connection = sqlite3.connect(db_path)
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT question_id, is_correct
+        FROM attempts
+        ORDER BY id
+    """)
+
+    rows = cursor.fetchall()
+    connection.close()
+
+    assert rows == [(1, 0), (1, 1)]

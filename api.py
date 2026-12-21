@@ -1,0 +1,109 @@
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from fastapi import FastAPI, HTTPException, File, Form, UploadFile
+from database import get_practice_sets, load_full_practice_set
+from pdf_reader import get_page_count
+from practice_service import create_practice_set
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+@app.get("/practice-sets")
+def list_practice_sets():
+    rows = get_practice_sets()
+
+    practice_sets = []
+
+    for row in rows:
+        practice_sets.append({
+            "id": row[0],
+            "course": row[1],
+            "created_at": row[2],
+            "start_page": row[3],
+            "end_page": row[4],
+            "requested_difficulty": row[5],
+            "requested_count": row[6]
+        })
+
+    return practice_sets
+
+@app.get("/practice-sets/{practice_set_id}")
+def get_practice_set(practice_set_id: int):
+    practice_set = load_full_practice_set(practice_set_id)
+
+    if practice_set is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Practice set not found"
+        )
+
+    return practice_set
+
+
+@app.post("/practice-sets/generate")
+def generate_practice_set(
+    pdf: UploadFile = File(...),
+    start_page: int = Form(..., ge=1),
+    end_page: int = Form(..., ge=1),
+    num_questions: int = Form(..., ge=1, le=10),
+    difficulty: str = Form(...)):
+
+    if difficulty not in ("easy", "medium", "hard", "mixed"):
+        raise HTTPException(400, "Invalid difficulty")
+
+    if end_page < start_page or end_page - start_page + 1 > 10:
+        raise HTTPException(400, "Select 1-10 pages in order")
+
+    if not pdf.filename or Path(pdf.filename).suffix.lower() != ".pdf":
+        raise HTTPException(400, "Please upload a PDF")
+
+    with TemporaryDirectory() as temp_dir:
+        pdf_path = Path(temp_dir) / Path(pdf.filename).name
+
+        total_bytes = 0
+
+        with pdf_path.open("wb") as output:
+            while chunk := pdf.file.read(1024 * 1024):
+                total_bytes += len(chunk)
+
+                if total_bytes > MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="PDF exceeds the 20 MB upload limit"
+                    )
+
+                output.write(chunk)
+
+        try:
+            total_pages = get_page_count(pdf_path)
+        except Exception:
+            raise HTTPException(400, "Unable to read PDF")
+
+        if end_page > total_pages:
+            raise HTTPException(400, "Page range exceeds PDF length")
+
+        try:
+            practice_set_id, practice_set = create_practice_set(
+                pdf_path, start_page, end_page,
+                num_questions, difficulty
+            )
+        except ValueError as error:
+            raise HTTPException(502, str(error))
+
+        return {
+            "id": practice_set_id,
+            "practice_set": practice_set
+        }

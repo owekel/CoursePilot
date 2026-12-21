@@ -1,10 +1,9 @@
-from practice_generator import generate_practice_questions
-from pdf_reader import render_pdf_pages, get_page_count
+from pdf_reader import get_page_count
 from storage import save_practice_set
 from datetime import datetime
-from validator import validate_practice_set
 from pathlib import Path
-from database import initialize_database, save_full_practice_set, load_full_practice_set, get_practice_sets
+from database import initialize_database, load_full_practice_set, get_practice_sets
+from practice_service import create_practice_set
 
 initialize_database()
 
@@ -96,39 +95,24 @@ while True:
         print(f"Questions: {num_questions}")
         print(f"Difficulty: {difficulty}")
 
-        image_paths = render_pdf_pages(pdf_path, start_page, end_page)
+        try:
+            practice_set_id, practice_set = create_practice_set(
+                pdf_path, start_page, end_page, num_questions, difficulty
+            )
 
+        except ValueError as error:
+            print(f"Could not generate practice set: {error}")
+            practice_set = None
 
-
-        practice_set = generate_practice_questions(image_paths, num_questions, difficulty)
-
-        is_valid = validate_practice_set(practice_set, num_questions)
-
-        if is_valid:
-            print("Practice set is valid!")
-
-            practice_set["course"] = pdf_path.stem
-            practice_set["start_page"] = start_page
-            practice_set["end_page"] = end_page
-            practice_set["created_at"] = datetime.now().isoformat(timespec="seconds")
-            practice_set["requested_difficulty"] = difficulty
-            practice_set["requested_count"] = num_questions
-
+        else:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
             file_path = f"data/practice_sets/{pdf_path.stem}_{timestamp}.json"
 
-            practice_set_id = save_full_practice_set(practice_set)
-
-            print(f"Database id is {practice_set_id}")
-
             save_practice_set(practice_set, file_path)
 
+            print(f"Database ID: {practice_set_id}")
             print(f"Practice set saved to {file_path}")
             print(f"Generated {len(practice_set['questions'])} questions!")
-
-        else:
-            print("Practice set is invalid.")
-            practice_set = None
 
 
     elif choice == "2":

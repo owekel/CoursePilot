@@ -1,4 +1,34 @@
 import pymupdf
+from pathlib import Path
+import fitz
+
+
+def render_pdf_page(pdf_path, page_number, output_dir="data"):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    with fitz.open(pdf_path) as pdf:
+        page = pdf.load_page(page_number - 1)
+        pixmap = page.get_pixmap()
+
+        image_path = output_dir / f"page_{page_number}.png"
+        pixmap.save(str(image_path))
+
+    return image_path
+
+
+def render_pdf_pages(pdf_path, start_page, end_page, output_dir="data"):
+    image_paths = []
+
+    for page_number in range(start_page, end_page + 1):
+        image_path = render_pdf_page(
+            pdf_path,
+            page_number,
+            output_dir=output_dir
+        )
+        image_paths.append(image_path)
+
+    return image_paths
 
 
 def extract_pdf_text(file_path):
@@ -15,21 +45,18 @@ def extract_pdf_text(file_path):
 
     return full_text, num_pages
 
-def render_pdf_page(pdf_path, page_number):
+def render_pdf_page(pdf_path, page_number, output_dir="data"):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-    output_image_path = f"data/page_{page_number}.png"
+    with fitz.open(pdf_path) as pdf:
+        page = pdf.load_page(page_number - 1)
+        pixmap = page.get_pixmap()
 
-    with pymupdf.open(pdf_path) as document:
+        image_path = output_dir / f"page_{page_number}.png"
+        pixmap.save(str(image_path))
 
-        page = document[page_number - 1]
-
-        image = page.get_pixmap(
-            matrix=pymupdf.Matrix(2, 2)
-        )
-
-        image.save(output_image_path)
-
-    return output_image_path
+    return image_path
 
 def get_page_count(pdf_path):
     # Open the PDF
@@ -39,11 +66,15 @@ def get_page_count(pdf_path):
     # Return that number
     return page_count
 
-def render_pdf_pages(pdf_path, start_page, end_page):
+def render_pdf_pages(pdf_path, start_page, end_page, output_dir="data"):
     image_paths = []
 
     for page_number in range(start_page, end_page + 1):
-        image_path = render_pdf_page(pdf_path, page_number)
+        image_path = render_pdf_page(
+            pdf_path,
+            page_number,
+            output_dir=output_dir
+        )
         image_paths.append(image_path)
 
     return image_paths
