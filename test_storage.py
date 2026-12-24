@@ -1,17 +1,14 @@
-from storage import save_practice_set, load_practice_set
+from storage import list_practice_sets, load_practice_set, save_practice_set
 
-# Load an existing practice set
-practice_set = load_practice_set("data/practice_set.json")
 
-# Save a copy to a new location
-save_practice_set(practice_set, "data/practice_sets/test_set.json")
+def test_list_saved_json_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sample = {"questions": []}
+    folder = tmp_path / "data" / "practice_sets"
+    for filename in ("b.json", "a.json"):
+        save_practice_set(sample, folder / filename)
+    (folder / "notes.txt").touch()
 
-print("Test completed successfully!")
-
-from storage import list_practice_sets
-
-saved_sets = list_practice_sets()
-
-for file in saved_sets:
-    print(file.name)
-
+    assert list_practice_sets() == [folder.relative_to(tmp_path) / name
+                                   for name in ("a.json", "b.json")]
+    assert load_practice_set(folder / "a.json") == sample

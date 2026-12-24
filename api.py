@@ -1,13 +1,34 @@
-import shutil
+from contextlib import asynccontextmanager
+import os
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from fastapi import FastAPI, HTTPException, File, Form, UploadFile
-from database import get_practice_sets, load_full_practice_set
+from database import (
+    get_practice_sets, initialize_database, load_full_practice_set,
+    record_attempt, save_full_practice_set,
+)
+from sample import sample_set
 from pdf_reader import get_page_count
 from practice_service import create_practice_set
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
-app = FastAPI()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize_database()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+class AttemptCreate(BaseModel):
+    question_id: int
+    is_correct: bool
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -53,6 +74,12 @@ def get_practice_set(practice_set_id: int):
     return practice_set
 
 
+@app.post("/practice-sets/sample", status_code=201)
+def create_sample():
+    set_id = save_full_practice_set(sample_set())
+    return {"id": set_id, "practice_set": load_full_practice_set(set_id)}
+
+
 @app.post("/practice-sets/generate")
 def generate_practice_set(
     pdf: UploadFile = File(...),
@@ -95,15 +122,29 @@ def generate_practice_set(
         if end_page > total_pages:
             raise HTTPException(400, "Page range exceeds PDF length")
 
+        if not (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")):
+            raise HTTPException(503, "PDF generation needs a Gemini free-tier key. You can use the sample on Home.")
+
         try:
             practice_set_id, practice_set = create_practice_set(
                 pdf_path, start_page, end_page,
                 num_questions, difficulty
             )
         except ValueError as error:
-            raise HTTPException(502, str(error))
+            raise HTTPException(502, "Could not generate a valid practice set.") from error
 
         return {
             "id": practice_set_id,
             "practice_set": practice_set
         }
+
+@app.post("/attempts", status_code=201)
+def create_attempt(attempt: AttemptCreate):
+    try:
+        attempt_id = record_attempt(attempt.question_id, attempt.is_correct)
+    except sqlite3.IntegrityError as error:
+        if error.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
+            raise HTTPException(status_code=404, detail="Question not found") from error
+        raise
+
+    return {"id": attempt_id}

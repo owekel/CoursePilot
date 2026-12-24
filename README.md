@@ -1,78 +1,70 @@
-
 # CoursePilot
 
-CoursePilot is a Python application that turns university course PDFs into AI-generated practice questions with step-by-step solutions.
+Turn selected pages of university course notes into practice questions. Work through one problem at a time, reveal the solution, and mark what you got right or want to review.
 
-I built it to make studying more targeted: instead of searching through lecture notes for relevant problems, users can select specific pages, choose a difficulty, and generate a practice set based on that material.
+**[Watch a sample session](docs/session.gif)** · [View a worked solution](docs/practice.png) · [Run locally](#run-locally)
 
-## Features
+![CoursePilot demo showing a three-question linear algebra session and its results](docs/session.gif)
 
-- Upload local PDF course materials and select specific page ranges
-- Generate original practice questions using Google's Gemini API
-- Choose the number of questions and difficulty level
-- Validate generated question data before saving
-- Save and retrieve practice sets using SQLite
-- Store questions in a relational database linked to their practice sets
-- Reveal solutions interactively through a command-line interface
-- Export generated practice sets as JSON
+## Run locally
 
-## Tech Stack
+Tested with Python 3.14 and Node.js 24. Start both terminals in the repository root. The sample uses the local API and SQLite, so you can try the full practice flow without a PDF or credentials.
 
-- **Python** — Application logic and command-line interface
-- **Google Gemini API** — AI-powered question generation
-- **PyMuPDF** — PDF processing and page rendering
-- **SQLite / SQL** — Persistent storage, relational tables, and database transactions
-- **pytest** — Automated testing
-- **Git / GitHub** — Version control
+**Terminal 1 · API** (macOS or Linux)
 
-## Getting Started
-
-Clone the repository:
-
-```bash
-git clone https://github.com/owekel/CoursePilot.git
-cd CoursePilot
-```
-
-Create and activate a virtual environment:
-
-```bash
+```sh
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn api:app --reload
 ```
 
-Install dependencies:
+**Terminal 2 · Web app**
 
-```bash
-python -m pip install google-genai pymupdf pytest
+```sh
+cd frontend
+npm ci
+npm run dev
 ```
 
-Set your Gemini API key:
+Open [CoursePilot](http://localhost:5173) and select **Start sample**. Reveal a solution, rate your answer and advance. After three questions, view the session summary. The library retains the set, and starting it again records new attempts. [Interactive API documentation](http://127.0.0.1:8000/docs) is available while the backend runs.
 
-```bash
-export GEMINI_API_KEY="your_api_key_here"
+### Generate from your notes
+
+For optional live generation, use a confirmed free-tier Gemini project. Supply `GEMINI_API_KEY` in the backend process environment before starting the server. Keep credentials out of the browser and repository. Choose **New set** and select a PDF up to 20 MiB, 1–10 consecutive pages, 1–10 questions and a difficulty. The backend sends images of the selected pages to Gemini. Only submit material you can share.
+
+The CLI is also available via `python main.py` with the virtual environment active. It supports generating, reviewing and exporting sets as JSON.
+
+## How it works
+
+```mermaid
+flowchart LR
+    UI[React + KaTeX] --> API[FastAPI]
+    API --> S[Sample questions]
+    API --> P[Practice service]
+    CLI[Python CLI] --> P
+    P --> R[PyMuPDF] --> G[Gemini] --> V[Validation]
+    V --> DB[(SQLite)]
+    S --> DB
+    API -->|Read sets and record attempts| DB
 ```
 
-Run CoursePilot:
+- **Generation** renders selected pages in a temporary directory, requests structured questions and checks the question count and required fields. Generated math and solutions can contain errors.
+- **Persistence** writes each set and its questions in one transaction. Reading it back gives each question a stable database ID. The API creates the local schema in `data/coursepilot.db` at startup.
+- **Practice** sends the question ID and a self-assessed result to `POST /attempts`. A foreign key protects against orphaned attempts. The UI waits for confirmation before counting the answer. Session summaries live in React, while attempt history persists in SQLite.
 
-```bash
-python main.py
+## Verification
+
+Run these from the project root with the Python environment active and frontend dependencies installed.
+
+```sh
+python -m pytest -q
+npm --prefix frontend run lint
+npm --prefix frontend run build
 ```
 
-Choose whether to generate questions from a PDF or load an existing practice set.
+Tests use temporary storage and mocked AI generation. Coverage includes database rollback and migration, invalid uploads, PDF rendering through saved-set retrieval, and attempt recording against real SQLite. GitHub Actions runs the checks on pushes and pull requests.
 
-## Testing
+## Direction
 
-Run the automated test suite with:
-
-```bash
-python -m pytest -v
-```
-
-The tests cover practice-set validation, JSON storage, SQLite persistence, data retrieval, and transaction rollback.
-
-## Project Status
-
-CoursePilot is currently a working command-line application under active development.
-
-Planned improvements include a FastAPI backend and a web interface to make generating and reviewing practice questions more accessible.
+CoursePilot is a single-user local app. The next milestone is to turn stored mistakes into a review queue and topic-level practice recommendations. The design will distinguish first attempts from retries so repeatedly answering one question does not dominate a topic score.

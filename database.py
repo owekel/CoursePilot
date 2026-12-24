@@ -1,8 +1,10 @@
 import sqlite3
+from pathlib import Path
 from datetime import datetime
 
 
 def initialize_database(db_path = "data/coursepilot.db"):
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
     connection.execute("PRAGMA foreign_keys = ON")
     cursor = connection.cursor()

@@ -1,59 +1,27 @@
-import { useState, useEffect } from "react";
-import { getPracticeSets, getPracticeSet } from "../api";
+import { ArrowUpRight, BookOpen } from "lucide-react";
 
-function PracticeSetList({ onSelected }) {
-    const [sets, setSets] = useState([]);
-    const [error, setError] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
-
-    useEffect(() => {
-        async function loadSets() {
-            try {
-                const data = await getPracticeSets();
-                setSets(data);
-            } catch (err) {
-                setError(err.message);
-            } finally {
-                setIsLoading(false);
-            }
-        }
-
-        loadSets();
-    }, []);
-
-    async function handleSelect(id) {
-        setError(null);
-
-        try {
-            const data = await getPracticeSet(id);
-            onSelected(data);
-        } catch (err) {
-            setError(err.message);
-        }
+function PracticeSetList({ sets, onSelected }) {
+    if (!sets.length) {
+        return <div className="empty">Start the sample or create a set from a PDF. Your sets will appear here.</div>;
     }
-
     return (
-        <div>
-            <h2>Saved Practice Sets</h2>
-
-            {isLoading && <p>Loading practice sets...</p>}
-
-            {error && <p>{error}</p>}
-
-            {sets.map((set) => (
-                <div key={set.id}>
-                    <p>{set.course}</p>
-                    <p>Pages {set.start_page} - {set.end_page}</p>
-                    <p>Difficulty: {set.requested_difficulty}</p>
-
-                    <button onClick={() => handleSelect(set.id)}>
-                        Open Practice Set
-                    </button>
-
-                    <hr />
-                </div>
+        <section className="panel">
+            {sets.map(set => (
+                <button key={set.id} className="row" onClick={() => onSelected(set.id)}>
+                    <span className="icon"><BookOpen size={21}/></span>
+                    <span className="details">
+                        <strong>{set.course}</strong>
+                        <small>{[
+                            set.start_page && `Pages ${set.start_page}–${set.end_page}`,
+                            set.requested_count && `${set.requested_count} question${set.requested_count === 1 ? "" : "s"}`,
+                            set.requested_difficulty,
+                        ].filter(Boolean).join("  ·  ")}</small>
+                    </span>
+                    <small>{set.created_at?.slice(0, 10)}</small>
+                    <ArrowUpRight size={19}/>
+                </button>
             ))}
-        </div>
+        </section>
     );
 }
 

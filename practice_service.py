@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from pdf_reader import render_pdf_pages
 from practice_generator import generate_practice_questions
 from validator import validate_practice_set
-from database import save_full_practice_set
+from database import save_full_practice_set, load_full_practice_set
 
 
 def create_practice_set(
@@ -44,5 +44,6 @@ def create_practice_set(
 
     # 5. Save to SQLite
     practice_set_id = save_full_practice_set(practice_set)
+    practice_set = load_full_practice_set(practice_set_id)
 
     return practice_set_id, practice_set

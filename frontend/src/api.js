@@ -24,17 +24,17 @@ export async function generatePracticeSet(
     );
 
     if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || "Generation failed");
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === "string" ? error.detail : "Generation failed. Check the PDF and try again.");
     }
 
     return await response.json();
 }
 
 
-export async function getPracticeSets() {
+export async function getPracticeSets(signal) {
     const response = await fetch(
-        `${BASE_URL}/practice-sets`
+        `${BASE_URL}/practice-sets`, { signal }
     );
 
     if (!response.ok) {
@@ -55,4 +55,27 @@ export async function getPracticeSet(id) {
     }
 
     return await response.json();
+}
+
+export async function createAttempt(questionId, isCorrect) {
+    const response = await fetch(`${BASE_URL}/attempts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            question_id: questionId,
+            is_correct: isCorrect,
+        }),
+    });
+
+    if (!response.ok) {
+        throw new Error("Failed to save attempt");
+    }
+
+    return response.json();
+}
+
+export async function createSample() {
+    const response = await fetch(`${BASE_URL}/practice-sets/sample`, { method: "POST" });
+    if (!response.ok) throw new Error("Could not create the sample set.");
+    return response.json();
 }

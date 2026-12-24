@@ -34,6 +34,12 @@ def test_temporary_file_isolation(monkeypatch):
         practice_service, "save_full_practice_set", lambda _: 1
     )
 
+    def fake_load(practice_set_id):
+        assert practice_set_id == 1
+        return {"questions": []}
+
+    monkeypatch.setattr(practice_service, "load_full_practice_set", fake_load)
+
     # Simulate two independent generation requests
     for _ in range(2):
         practice_service.create_practice_set(

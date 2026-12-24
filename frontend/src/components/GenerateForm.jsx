@@ -1,117 +1,61 @@
-
-import { generatePracticeSet } from "../api";
 import { useState } from "react";
+import { generatePracticeSet } from "../api";
 
 function GenerateForm({ onGenerated }) {
-    const [selectedFile, setSelectedFile] = useState(null);
-    const [difficulty, setDifficulty] = useState("medium");
-    const [numQuestions, setNumQuestions] = useState(5);
-    const [startPage, setStartPage] = useState(1);
-    const [endPage, setEndPage] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState(null);
+    const [error, setError] = useState("");
 
-async function handleSubmit(event) {
-    event.preventDefault();
-
-    setIsLoading(true);
-    setError(null);
-    onGenerated(null);
-
-    try {
-        const data = await generatePracticeSet(
-            selectedFile,
-            startPage,
-            endPage,
-            numQuestions,
-            difficulty
-        );
-
-        onGenerated(data.practice_set);
-
-    } catch (err) {
-        setError(err.message);
-
-    } finally {
-        setIsLoading(false);
+    async function handleSubmit(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const pdf = form.get("pdf");
+        const start = Number(form.get("start"));
+        const end = Number(form.get("end"));
+        if (end < start || end - start >= 10) {
+            setError("Choose 1–10 consecutive pages in ascending order.");
+            return;
+        }
+        if (pdf.size > 20 * 1024 * 1024) {
+            setError("Choose a PDF up to 20 MB.");
+            return;
+        }
+        setIsLoading(true);
+        setError("");
+        try {
+            const data = await generatePracticeSet(pdf, start, end, form.get("count"), form.get("difficulty"));
+            onGenerated(data.practice_set);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setIsLoading(false);
+        }
     }
-}
 
     return (
-        <form onSubmit={handleSubmit}>
-            <div>
-                <label>Upload PDF</label>
-                <input
-                    type="file"
-                    accept=".pdf"
-                    onChange={(event) =>
-                        setSelectedFile(event.target.files[0] ?? null)
-                    }
-                    required
-                />
-            </div>
-
-            <div>
-                <label>Difficulty</label>
-                <select
-                    value={difficulty}
-                    onChange={(event) =>
-                        setDifficulty(event.target.value)
-                    }
-                >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                    <option value="mixed">Mixed</option>
-                </select>
-            </div>
-
-            <div>
-                <label>Number of questions</label>
-                <input
-                    type="number"
-                    min="1"
-                    value={numQuestions}
-                    onChange={(event) =>
-                        setNumQuestions(event.target.value)
-                    }
-                    required
-                />
-            </div>
-
-            <div>
-                <label>Start Page</label>
-                <input
-                    type="number"
-                    min="1"
-                    value={startPage}
-                    onChange={(event) =>
-                        setStartPage(event.target.value)
-                    }
-                    required
-                />
-            </div>
-
-            <div>
-                <label>End Page</label>
-                <input
-                    type="number"
-                    min="1"
-                    value={endPage}
-                    onChange={(event) =>
-                        setEndPage(event.target.value)
-                    }
-                    required
-                />
-            </div>
-
-            <button type="submit" disabled={isLoading}>
-                {isLoading ? "Generating..." : "Generate Questions"}
-            </button>
-
-            {error && <p>{error}</p>}
-            
-        </form>
+        <section className="study">
+            <h1>New practice set</h1>
+            <form className="panel sheet" onSubmit={handleSubmit}>
+                <label>Course PDF · up to 20 MB
+                    <input name="pdf" type="file" accept=".pdf" required />
+                </label>
+                <p>Choose up to 10 consecutive pages. CoursePilot sends images of those pages to Gemini for generation.</p>
+                <div className="fields">
+                    <label>First page<input name="start" type="number" min="1" defaultValue="1" required/></label>
+                    <label>Last page<input name="end" type="number" min="1" defaultValue="1" required/></label>
+                    <label>Questions<input name="count" type="number" min="1" max="10" defaultValue="5" required/></label>
+                    <label>Difficulty
+                        <select name="difficulty" defaultValue="medium">
+                            {["easy", "medium", "hard", "mixed"].map(level =>
+                                <option key={level} value={level}>{level}</option>)}
+                        </select>
+                    </label>
+                </div>
+                {error && <p role="alert">{error}</p>}
+                <button className="primary" disabled={isLoading}>
+                    {isLoading ? "Generating…" : "Generate questions"}
+                </button>
+            </form>
+        </section>
     );
 }
 

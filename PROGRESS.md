@@ -1,20 +1,26 @@
 # CoursePilot progress
 
-## Local snapshot · 2026-12-20
+## Current status
 
-CoursePilot turns selected PDF pages into targeted practice questions with solutions. The working tree includes a CLI and a local web app. The README still describes web support as planned. At handoff, the API, shared service, frontend and several tests were untracked, with additional edits to tracked Python files. This snapshot reflects source inspection only. Tests, builds and live generation were not run.
+CoursePilot turns selected PDF pages into targeted practice questions with solutions. The local app supports a CLI and a React home dashboard, library and single-question study view. The README includes a browser demo and setup for a credential-free sample.
 
 ## How it works
 
 - `main.py` initializes SQLite, supports generation and review of saved sets, reveals solutions and exports JSON via `storage.py`.
 - `frontend/src/App.jsx` connects a React 19 generation form, saved-set list and question cards with revealable solutions. `api.js` uses fetch against `http://127.0.0.1:8000`. Vite serves the UI on port 5173, allowed by FastAPI CORS on localhost and 127.0.0.1.
-- `api.py` exposes `GET /practice-sets`, `GET /practice-sets/{practice_set_id}` and multipart `POST /practice-sets/generate`. Uploads are temporary. Limits are 20 MiB, 1–10 consecutive pages and 1–10 questions. Difficulty options are easy, medium, hard and mixed. Generation returns `{id, practice_set}`, while detail returns the set directly.
+- `api.py` exposes `GET /practice-sets`, `GET /practice-sets/{practice_set_id}` and multipart `POST /practice-sets/generate`. Startup initializes SQLite. POST /practice-sets/sample saves three original linear algebra questions with the same SQLite workflow. Uploads are temporary. Limits are 20 MiB, 1–10 consecutive pages and 1–10 questions. Difficulty options are easy, medium, hard and mixed. Generation returns `{id, practice_set}`, while detail returns the set directly.
 - Both entry points call `practice_service.create_practice_set`. PyMuPDF renders pages as temporary images. `practice_generator.py` requests structured JSON through google-genai using `gemini-3.1-flash-lite`. `validator.py` checks count and required fields, without verifying answer correctness. The service adds the PDF filename stem as course, page range, timestamp and requested settings before saving.
-- `database.py` saves sets and linked questions in one SQLite transaction in `data/coursepilot.db`. Initialization migrates missing metadata columns. The attempts table and `record_attempt` exist only at the database layer.
+- `database.py` saves sets and linked questions in one SQLite transaction in `data/coursepilot.db`. Initialization migrates missing metadata columns. Generated sets are reloaded after saving so both generation and saved-set responses include SQLite question IDs.
+- `POST /attempts` validates JSON with `AttemptCreate` and calls `record_attempt` to save the question ID, correctness and timestamp. It returns `201` with the attempt ID and maps the foreign-key failure for a missing question to `404`. After revealing a solution in React, “Got it wrong” sends the question ID and `false`, and “Got it right” sends the question ID and `true`.
+- React renders math with KaTeX and waits for save confirmation before advancing. Attempt history persists in SQLite. Leaving a session resets its in-memory summary.
+- Local verification included a fresh dependency install, 22 passing pytest tests, lint and a production build. A browser walkthrough exercised the sample, save failure and retry, results and mobile layout with isolated SQLite. Gemini was mocked for generation. Remote CI awaits an authorized push.
+- Remaining limits include self-rated answers, no cross-session review yet and no independent mathematical validation. A retry after a lost server response could duplicate an attempt.
 
-## Suggested next steps
+## Agreed roadmap
 
-1. Make a fresh checkout usable. Ensure the ignored `data/` directory and schema exist on API startup. Only the CLI currently calls initialization on launch. Add a temporary-database startup test and document Python dependencies including FastAPI, python-multipart, an ASGI server such as Uvicorn, pytest and HTTPX for TestClient. Frontend dependencies and dev/build/lint scripts are in `frontend/package.json`.
-2. Make tests independent of local files. `test_integration.py` and `test_storage.py` read ignored JSON at import time, and the latter writes a copy during collection. Replace with fixtures and temporary paths. Existing tests cover validation, storage, migrations, rollback, attempts, temporary files and selected API cases. Add a mocked generation round trip through POST, list and detail.
-3. Refresh saved sets after generation. The list fetches only on mount, so a newly displayed set can be missing from the list until reload.
-4. Consider exposing attempt tracking through the API and UI, then using results to target future practice. Other AI study resources are a longer-term goal.
+1. Portfolio release for January recruiting. Local implementation complete. Review the demo with Owen before publishing. AI handled UI, setup, documentation and additional test coverage on top of Owen’s attempt endpoint, persistence work and button integration.
+2. Personalization. Design course and material relationships, topic performance and a mistake queue with Owen. Distinguish first tries from repeated attempts and show sample sizes. Use history to recommend targeted practice.
+3. AI reliability and exam preparation. Evaluate correctness and source grounding against reviewed examples, then explore timed sessions and exam goals.
+4. Expand based on student feedback. Validate demand before adding scheduling, adaptive difficulty or agents.
+
+At each milestone review demo quality, measured outcomes and interview readiness against Owen's other recruiting and coursework commitments.

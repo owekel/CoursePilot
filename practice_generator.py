@@ -1,7 +1,7 @@
 import json
 from google import genai
 from google.genai import types
-from google.genai.errors import ServerError
+from google.genai.errors import APIError
 
 
 schema = {
@@ -76,6 +76,7 @@ def generate_practice_questions(image_paths, num_questions, difficulty):
     - Independently verify calculations before responding.
     - Generate a mix of computational and conceptual questions.
     - Do not generate questions that are nearly identical.
+    - Enclose inline math in $...$ and displayed equations in $$...$$.
     
     """
 
@@ -90,6 +91,6 @@ def generate_practice_questions(image_paths, num_questions, difficulty):
         )
 
         return json.loads(response.text)
-    except ServerError:
+    except APIError:
         print("Gemini is temporarily unavailable. Please try again.")
         return None

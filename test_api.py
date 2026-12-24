@@ -1,4 +1,8 @@
+from contextlib import closing
+import sqlite3
+
 from fastapi.testclient import TestClient
+from database import initialize_database, record_attempt, save_full_practice_set, load_full_practice_set
 import api
 
 client = TestClient(api.app)
@@ -51,3 +55,116 @@ def test_pdf_too_large(monkeypatch):
     )
 
     assert response.status_code == 413
+
+def test_create_attempt_question_not_found(monkeypatch, tmp_path):
+    db_path = tmp_path / "test.db"
+    initialize_database(db_path)
+
+    def record_attempt_in_test_db(question_id, is_correct):
+        return record_attempt(question_id, is_correct, db_path=db_path)
+
+    monkeypatch.setattr(api, "record_attempt", record_attempt_in_test_db)
+
+    response = client.post(
+        "/attempts",
+        json={"question_id": 999, "is_correct": False},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Question not found"}
+
+def test_create_attempt_success(monkeypatch, tmp_path):
+    db_path = tmp_path / "test.db"
+    initialize_database(db_path)
+
+    def record_attempt_in_test_db(question_id, is_correct):
+        return record_attempt(question_id, is_correct, db_path=db_path)
+
+    practice_set = {
+        "course": "MATH 115",
+        "created_at": "2026-12-21T00:00:00",
+        "questions": [
+            {
+                "question": "What is 2 + 2?",
+                "solution": "4",
+                "difficulty": "easy",
+                "type": "computational",
+                "topic": "arithmetic",
+            }
+        ],
+    }
+    practice_set_id = save_full_practice_set(practice_set, db_path)
+    saved_set = load_full_practice_set(practice_set_id, db_path)
+    question_id = saved_set["questions"][0]["id"]
+
+    monkeypatch.setattr(api, "record_attempt", record_attempt_in_test_db)
+
+    response = client.post(
+        "/attempts",
+        json={"question_id": question_id, "is_correct": False},
+    )
+
+    assert response.status_code == 201
+    attempt_id = response.json()["id"]
+    with closing(sqlite3.connect(db_path)) as connection:
+        saved_attempt = connection.execute(
+            "SELECT question_id, is_correct FROM attempts WHERE id = ?",
+            (attempt_id,),
+        ).fetchone()
+
+    assert saved_attempt == (question_id, 0)
+
+
+def test_fresh_start_sample_and_attempt(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    with TestClient(api.app) as local:
+        assert local.get("/practice-sets").json() == []
+        response = local.post("/practice-sets/sample")
+        assert response.status_code == 201
+        sample = response.json()
+        question = sample["practice_set"]["questions"][0]
+        assert local.post("/attempts", json={"question_id": question["id"]}).status_code == 422
+        result = local.post("/attempts", json={"question_id": question["id"], "is_correct": True})
+        assert result.status_code == 201
+
+    with TestClient(api.app) as restarted:
+        assert restarted.get("/practice-sets").json()[0]["id"] == sample["id"]
+        assert restarted.get(f"/practice-sets/{sample['id']}").json() == sample["practice_set"]
+    with closing(sqlite3.connect("data/coursepilot.db")) as db:
+        assert db.execute("SELECT question_id, is_correct FROM attempts").fetchall() == [(question["id"], 1)]
+
+
+def test_generate_and_reopen_without_provider(monkeypatch, tmp_path):
+    import pymupdf
+    import practice_service
+    from sample import sample_set
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    with pymupdf.open() as document:
+        document.new_page()
+        pdf = document.tobytes()
+
+    def generate(images, count, difficulty):
+        assert len(images) == 1 and images[0].is_file()
+        assert count == 3 and difficulty == "mixed"
+        return {"questions": sample_set()["questions"]}
+
+    monkeypatch.setattr(practice_service, "generate_practice_questions", generate)
+    with TestClient(api.app) as local:
+        def submit():
+            return local.post(
+                "/practice-sets/generate",
+                files={"pdf": ("algebra.pdf", pdf, "application/pdf")},
+                data={"start_page": 1, "end_page": 1, "num_questions": 3, "difficulty": "mixed"},
+            )
+
+        assert submit().status_code == 503
+        monkeypatch.setenv("GEMINI_API_KEY", "test-placeholder")
+        result = submit()
+        assert result.status_code == 200
+        data = result.json()
+        assert local.get("/practice-sets").json()[0]["course"] == "algebra"
+        assert local.get(f"/practice-sets/{data['id']}").json() == data["practice_set"]
+        assert len({q["id"] for q in data["practice_set"]["questions"]}) == 3
