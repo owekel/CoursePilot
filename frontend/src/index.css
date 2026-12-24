@@ -121,3 +121,31 @@ input, select { padding: 12px; width: 100%; min-width: 0; background: white; bor
     .actions { gap: 8px; }
     .actions button { padding: 10px; font-size: .85rem; }
 }
+
+.set-row + .set-row { border-top: 1px solid var(--line); }
+.course-controls, .course-picker, .course-controls form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+}
+.course-controls { padding: 22px; }
+.course-controls label, .course-picker label { font-size: .9rem; }
+.course-controls form { margin-left: auto; }
+.course-controls [role=alert] { color: #9c361d; width: 100%; }
+.course-picker { padding: 0 26px 18px; align-items: center; }
+.course-picker label { display: flex; flex-wrap: wrap; align-items: center; }
+.course-picker select { width: auto; max-width: 100%; padding: 6px 10px; }
+.course-progress ul { padding: 0; list-style: none; }
+.course-progress li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+}
+@media (max-width: 680px) {
+    .course-controls form { margin-left: 0; }
+    .course-picker { padding-inline: 14px; }
+}

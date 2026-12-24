@@ -79,3 +79,36 @@ export async function createSample() {
     if (!response.ok) throw new Error("Could not create the sample set.");
     return response.json();
 }
+
+async function courseRequest(path, options) {
+    const response = await fetch(`${BASE_URL}${path}`, options);
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "The request failed. Try again.");
+    }
+    return data;
+}
+
+export function getCourses(signal) {
+    return courseRequest("/courses", { signal });
+}
+
+export function createCourse(name) {
+    return courseRequest("/courses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+    });
+}
+
+export function assignPracticeSet(id, courseId) {
+    return courseRequest(`/practice-sets/${id}/course`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ course_id: courseId }),
+    });
+}
+
+export function getCourseProgress(id, signal) {
+    return courseRequest(`/courses/${id}/progress`, { signal });
+}

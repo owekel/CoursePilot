@@ -35,6 +35,10 @@ For optional live generation, use a confirmed free-tier Gemini project. Supply `
 
 The CLI is also available via `python main.py` with the virtual environment active. It supports generating, reviewing and exporting sets as JSON.
 
+### Organize sets and see progress
+
+Open **Library**, add a course such as **MATH 115**, and use **Assign course** on each relevant set. Existing sets start unassigned and retain their original titles and attempts. Select a course under **Show sets** to see how many questions you answered correctly on the first recorded attempt in each topic. Retries remain in the attempt history.
+
 ## How it works
 
 ```mermaid
@@ -67,4 +71,4 @@ Tests use temporary storage and mocked AI generation. Coverage includes database
 
 ## Direction
 
-CoursePilot is a single-user local app. The next milestone is to turn stored mistakes into a review queue and topic-level practice recommendations. The design will distinguish first attempts from retries so repeatedly answering one question does not dominate a topic score.
+CoursePilot is a single-user local app. Course progress uses first attempts so repeatedly answering one question does not dominate a topic score. The next step is turning stored mistakes into a review queue and targeted practice recommendations.

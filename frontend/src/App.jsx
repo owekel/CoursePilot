@@ -3,6 +3,7 @@ import { ArrowRight, Compass, Library, Plus, RefreshCw } from "lucide-react";
 import { createSample, getPracticeSet, getPracticeSets } from "./api";
 import PracticeSet from "./components/PracticeSet";
 import PracticeSetList from "./components/PracticeSetList";
+import CourseLibrary from "./components/CourseLibrary";
 import GenerateForm from "./components/GenerateForm";
 
 function App() {
@@ -88,6 +89,10 @@ function App() {
                     <GenerateForm onGenerated={set => { start(set); refresh(); }} />
                 ) : view === "Practice" ? (
                     <PracticeSet practiceSet={current} onExit={() => navigate("Library")} />
+                ) : view === "Library" && !busy ? (
+                    <CourseLibrary sets={sets} onSelected={open} onAssigned={(id, courseId) =>
+                        setSets(previous => previous.map(set => set.id === id ? { ...set, course_id: courseId } : set))
+                    }/>
                 ) : (
                     <>
                         {home && <section className="hero">

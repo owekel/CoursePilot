@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 from pathlib import Path
 from datetime import datetime
@@ -10,6 +11,13 @@ def initialize_database(db_path = "data/coursepilot.db"):
     cursor = connection.cursor()
 
     cursor.execute("""
+    CREATE TABLE IF NOT EXISTS courses (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+    );
+    """)
+
+    cursor.execute("""
     CREATE TABLE IF NOT EXISTS practice_sets (
     id INTEGER PRIMARY KEY,
     course TEXT NOT NULL,
@@ -17,7 +25,8 @@ def initialize_database(db_path = "data/coursepilot.db"):
     start_page INTEGER,
     end_page INTEGER,
     requested_difficulty TEXT,
-    requested_count INTEGER
+    requested_count INTEGER,
+    course_id INTEGER REFERENCES courses(id)
     );
     """
     )
@@ -43,7 +52,8 @@ def initialize_database(db_path = "data/coursepilot.db"):
         "start_page": "INTEGER",
         "end_page": "INTEGER",
         "requested_difficulty": "TEXT",
-        "requested_count": "INTEGER"
+        "requested_count": "INTEGER",
+        "course_id": "INTEGER REFERENCES courses(id)"
     }
     for column_name, column_type in columns_to_add.items():
         if column_name not in existing_columns:
@@ -61,6 +71,9 @@ def initialize_database(db_path = "data/coursepilot.db"):
         );
     """)
 
+    cursor.execute("CREATE INDEX IF NOT EXISTS sets_by_course ON practice_sets(course_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS questions_by_set ON questions(practice_set_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS attempts_by_question ON attempts(question_id)")
     connection.commit()
     connection.close()
 
@@ -119,7 +132,11 @@ def get_practice_sets():
     
     cursor = connection.cursor()
 
-    cursor.execute("SELECT * FROM practice_sets;")
+    cursor.execute("""
+        SELECT id, course, created_at, start_page, end_page,
+               requested_difficulty, requested_count, course_id
+        FROM practice_sets
+    """)
 
     rows = cursor.fetchall()
 
@@ -229,6 +246,61 @@ def record_attempt(question_id, is_correct, db_path="data/coursepilot.db"):
 
     finally:
         connection.close()
+
+
+
+def create_course(name, db_path="data/coursepilot.db"):
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        cursor = connection.execute("INSERT INTO courses (name) VALUES (?)", (name,))
+        return {"id": cursor.lastrowid, "name": name}
+
+
+def list_courses(db_path="data/coursepilot.db"):
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute(
+            "SELECT id, name FROM courses ORDER BY name"
+        )]
+
+
+def assign_set_to_course(set_id, course_id, db_path="data/coursepilot.db"):
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        updated = connection.execute(
+            "UPDATE practice_sets SET course_id = ? WHERE id = ?",
+            (course_id, set_id),
+        )
+        return updated.rowcount == 1
+
+
+def get_course_progress(course_id, db_path="data/coursepilot.db"):
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        course = connection.execute(
+            "SELECT id, name FROM courses WHERE id = ?", (course_id,)
+        ).fetchone()
+        if course is None:
+            return None
+
+        topics = connection.execute("""
+            WITH first_attempts AS (
+                SELECT q.id AS question_id,
+                       COALESCE(NULLIF(TRIM(q.topic), ''), 'Uncategorized') AS topic,
+                       MIN(a.id) AS attempt_id
+                FROM practice_sets s
+                JOIN questions q ON q.practice_set_id = s.id
+                JOIN attempts a ON a.question_id = q.id
+                WHERE s.course_id = ?
+                GROUP BY q.id
+            )
+            SELECT MIN(f.topic) AS topic, COUNT(*) AS attempted,
+                   SUM(a.is_correct) AS correct
+            FROM first_attempts f
+            JOIN attempts a ON a.id = f.attempt_id
+            GROUP BY f.topic COLLATE NOCASE
+            ORDER BY topic COLLATE NOCASE
+        """, (course_id,))
+        return {"course": dict(course), "topics": [dict(row) for row in topics]}
 
 
 if __name__ == "__main__":

@@ -190,14 +190,12 @@ def test_database_migration(tmp_path):
     cursor.execute("PRAGMA table_info(practice_sets)")
     column_names = {row[1] for row in cursor.fetchall()}
 
-    required_columns = {"start_page", "end_page", "requested_difficulty", "requested_count"}
+    required_columns = {"start_page", "end_page", "requested_difficulty", "requested_count", "course_id"}
 
     assert required_columns.issubset(column_names)
 
-    cursor.execute("SELECT course FROM practice_sets")
-    course_name = cursor.fetchone()[0]
-
-    assert course_name == "MATH 115"
+    cursor.execute("SELECT course, course_id FROM practice_sets")
+    assert cursor.fetchone() == ("MATH 115", None)
 
     connection.close()
 

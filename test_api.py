@@ -168,3 +168,67 @@ def test_generate_and_reopen_without_provider(monkeypatch, tmp_path):
         assert local.get("/practice-sets").json()[0]["course"] == "algebra"
         assert local.get(f"/practice-sets/{data['id']}").json() == data["practice_set"]
         assert len({q["id"] for q in data["practice_set"]["questions"]}) == 3
+
+
+def test_course_assignment_and_first_attempt_progress(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    with TestClient(api.app) as local:
+        def add_course(name):
+            response = local.post("/courses", json={"name": name})
+            assert response.status_code == 201
+            return response.json()
+
+        math = add_course("  MATH 115  ")
+        other = add_course("SYDE 121")
+        assert math["name"] == "MATH 115"
+        assert local.get("/courses").json() == [math, other]
+        assert local.post("/courses", json={"name": "math 115"}).status_code == 409
+        assert local.post("/courses", json={"name": " "}).status_code == 422
+
+        math_id = math["id"]
+        progress = f"/courses/{math_id}/progress"
+        assert local.get(progress).json() == {"course": math, "topics": []}
+        assert local.get("/courses/999/progress").status_code == 404
+
+        def create_set(label, topic):
+            sample = {
+                "course": label,
+                "created_at": "2026-12-21T00:00:00",
+                "questions": [{
+                    "topic": topic, "question": "2 + 2?", "solution": "4",
+                    "difficulty": "easy", "type": "computational",
+                }],
+            }
+            set_id = save_full_practice_set(sample)
+            question_id = load_full_practice_set(set_id)["questions"][0]["id"]
+            return set_id, question_id
+
+        def assign(set_id, course_id):
+            return local.patch(f"/practice-sets/{set_id}/course", json={"course_id": course_id})
+
+        set_a, question_a = create_set("Lecture 1", "Vectors")
+        set_b, question_b = create_set("Lecture 2", " vectors ")
+        set_c, question_c = create_set("Lecture 3", "Vectors")
+        assert all(row["course_id"] is None for row in local.get("/practice-sets").json())
+        assert assign(set_a, 999).status_code == 404
+        assert assign(999, math_id).status_code == 404
+        assert assign(set_a, math_id).json() == {"id": set_a, "course_id": math_id}
+        assert assign(set_b, math_id).status_code == 200
+        assert assign(set_c, other["id"]).status_code == 200
+
+        for question, correct in [(question_a, False), (question_a, True),
+                                  (question_b, True), (question_c, True)]:
+            result = local.post("/attempts", json={"question_id": question, "is_correct": correct})
+            assert result.status_code == 201
+
+        assert local.get(progress).json()["topics"] == [
+            {"topic": "Vectors", "attempted": 2, "correct": 1},
+        ]
+        assert assign(set_b, None).status_code == 200
+        assert local.get(progress).json()["topics"] == [
+            {"topic": "Vectors", "attempted": 1, "correct": 0},
+        ]
+        saved = {row["id"]: row for row in local.get("/practice-sets").json()}
+        assert saved[set_a]["course"] == "Lecture 1"
+        assert saved[set_a]["course_id"] == math_id
+        assert saved[set_b]["course_id"] is None

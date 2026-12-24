@@ -7,12 +7,14 @@ from fastapi import FastAPI, HTTPException, File, Form, UploadFile
 from database import (
     get_practice_sets, initialize_database, load_full_practice_set,
     record_attempt, save_full_practice_set,
+    assign_set_to_course, create_course, get_course_progress, list_courses,
 )
 from sample import sample_set
 from pdf_reader import get_page_count
 from practice_service import create_practice_set
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
 
 
 
@@ -30,17 +32,62 @@ class AttemptCreate(BaseModel):
     is_correct: bool
 
 
+class CourseCreate(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class CourseAssignment(BaseModel):
+    course_id: int | None = Field(gt=0)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173"
     ],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["*"],
 )
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+@app.get("/courses")
+def get_courses():
+    return list_courses()
+
+
+@app.post("/courses", status_code=201)
+def add_course(course: CourseCreate):
+    try:
+        return create_course(course.name)
+    except sqlite3.IntegrityError as error:
+        if error.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+            raise HTTPException(409, "A course with that name already exists") from error
+        raise
+
+
+@app.get("/courses/{course_id}/progress")
+def course_progress(course_id: int):
+    progress = get_course_progress(course_id)
+    if progress is None:
+        raise HTTPException(404, "Course not found")
+    return progress
+
+
+@app.patch("/practice-sets/{practice_set_id}/course")
+def update_set_course(practice_set_id: int, assignment: CourseAssignment):
+    try:
+        updated = assign_set_to_course(practice_set_id, assignment.course_id)
+    except sqlite3.IntegrityError as error:
+        if error.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
+            raise HTTPException(404, "Course not found") from error
+        raise
+
+    if not updated:
+        raise HTTPException(404, "Practice set not found")
+    return {"id": practice_set_id, "course_id": assignment.course_id}
+
 
 @app.get("/practice-sets")
 def list_practice_sets():
@@ -56,7 +103,8 @@ def list_practice_sets():
             "start_page": row[3],
             "end_page": row[4],
             "requested_difficulty": row[5],
-            "requested_count": row[6]
+            "requested_count": row[6],
+            "course_id": row[7]
         })
 
     return practice_sets
