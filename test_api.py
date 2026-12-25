@@ -170,7 +170,7 @@ def test_generate_and_reopen_without_provider(monkeypatch, tmp_path):
         assert len({q["id"] for q in data["practice_set"]["questions"]}) == 3
 
 
-def test_course_assignment_and_first_attempt_progress(monkeypatch, tmp_path):
+def test_course_assignment_and_running_attempt_progress(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     with TestClient(api.app) as local:
         def add_course(name):
@@ -222,13 +222,64 @@ def test_course_assignment_and_first_attempt_progress(monkeypatch, tmp_path):
             assert result.status_code == 201
 
         assert local.get(progress).json()["topics"] == [
-            {"topic": "Vectors", "attempted": 2, "correct": 1},
+            {"topic": "Vectors", "attempted": 3, "correct": 2},
         ]
         assert assign(set_b, None).status_code == 200
         assert local.get(progress).json()["topics"] == [
-            {"topic": "Vectors", "attempted": 1, "correct": 0},
+            {"topic": "Vectors", "attempted": 2, "correct": 1},
         ]
         saved = {row["id"]: row for row in local.get("/practice-sets").json()}
         assert saved[set_a]["course"] == "Lecture 1"
         assert saved[set_a]["course_id"] == math_id
         assert saved[set_b]["course_id"] is None
+
+
+def test_course_mistakes_follow_latest_attempt(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    with TestClient(api.app) as local:
+        course = local.post("/courses", json={"name": "MATH 115"}).json()
+        course_id = course["id"]
+        queue_path = f"/courses/{course_id}/mistakes"
+        assert local.get("/courses/999/mistakes").status_code == 404
+        assert local.get(queue_path).json() == {"course": course, "questions": []}
+
+        def sample_questions(assigned_course):
+            sample = local.post("/practice-sets/sample").json()
+            assignment = local.patch(
+                f"/practice-sets/{sample['id']}/course",
+                json={"course_id": assigned_course},
+            )
+            assert assignment.status_code == 200
+            return sample["practice_set"]["questions"]
+
+        first, correct_first, _unattempted = sample_questions(course_id)
+        second, *_ = sample_questions(course_id)
+        other_course = local.post("/courses", json={"name": "Other course"}).json()
+        outside, *_ = sample_questions(other_course["id"])
+
+        def attempt(question, correct):
+            response = local.post("/attempts", json={
+                "question_id": question["id"], "is_correct": correct,
+            })
+            assert response.status_code == 201
+
+        attempt(first, False)
+        attempt(correct_first, True)
+        attempt(outside, False)
+        attempt(second, False)
+        assert local.get(queue_path).json()["questions"] == [second, first]
+
+        attempt(first, False)
+        assert local.get(queue_path).json()["questions"] == [first, second]
+        progress_path = f"/courses/{course_id}/progress"
+        attempt(first, True)
+        assert local.get(queue_path).json()["questions"] == [second]
+        assert local.get(progress_path).json()["topics"] == [
+            {"topic": "Linear independence", "attempted": 1, "correct": 1},
+            {"topic": "Vector projections", "attempted": 4, "correct": 1},
+        ]
+
+        attempt(second, True)
+        assert local.get(queue_path).json()["questions"] == []
+        attempt(first, False)
+        assert local.get(queue_path).json()["questions"] == [first]

@@ -283,24 +283,43 @@ def get_course_progress(course_id, db_path="data/coursepilot.db"):
             return None
 
         topics = connection.execute("""
-            WITH first_attempts AS (
-                SELECT q.id AS question_id,
-                       COALESCE(NULLIF(TRIM(q.topic), ''), 'Uncategorized') AS topic,
-                       MIN(a.id) AS attempt_id
+            WITH course_attempts AS (
+                SELECT COALESCE(NULLIF(TRIM(q.topic), ''), 'Uncategorized') AS topic,
+                       a.is_correct
                 FROM practice_sets s
                 JOIN questions q ON q.practice_set_id = s.id
                 JOIN attempts a ON a.question_id = q.id
                 WHERE s.course_id = ?
-                GROUP BY q.id
             )
-            SELECT MIN(f.topic) AS topic, COUNT(*) AS attempted,
-                   SUM(a.is_correct) AS correct
-            FROM first_attempts f
-            JOIN attempts a ON a.id = f.attempt_id
-            GROUP BY f.topic COLLATE NOCASE
+            SELECT MIN(topic) AS topic, COUNT(*) AS attempted,
+                   SUM(is_correct) AS correct
+            FROM course_attempts
+            GROUP BY course_attempts.topic COLLATE NOCASE
             ORDER BY topic COLLATE NOCASE
         """, (course_id,))
         return {"course": dict(course), "topics": [dict(row) for row in topics]}
+
+
+def get_course_mistakes(course_id, db_path="data/coursepilot.db"):
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        course = connection.execute(
+            "SELECT id, name FROM courses WHERE id = ?", (course_id,)
+        ).fetchone()
+        if course is None:
+            return None
+
+        questions = connection.execute("""
+            SELECT q.id, q.question, q.solution, q.difficulty, q.type, q.topic
+            FROM practice_sets s
+            JOIN questions q ON q.practice_set_id = s.id
+            JOIN attempts latest ON latest.id = (
+                SELECT MAX(a.id) FROM attempts a WHERE a.question_id = q.id
+            )
+            WHERE s.course_id = ? AND latest.is_correct = 0
+            ORDER BY latest.id DESC
+        """, (course_id,))
+        return {"course": dict(course), "questions": [dict(row) for row in questions]}
 
 
 if __name__ == "__main__":

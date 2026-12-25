@@ -112,3 +112,7 @@ export function assignPracticeSet(id, courseId) {
 export function getCourseProgress(id, signal) {
     return courseRequest(`/courses/${id}/progress`, { signal });
 }
+
+export function getCourseMistakes(id, signal) {
+    return courseRequest(`/courses/${id}/mistakes`, { signal });
+}

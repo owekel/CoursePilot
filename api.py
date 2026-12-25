@@ -8,6 +8,7 @@ from database import (
     get_practice_sets, initialize_database, load_full_practice_set,
     record_attempt, save_full_practice_set,
     assign_set_to_course, create_course, get_course_progress, list_courses,
+    get_course_mistakes,
 )
 from sample import sample_set
 from pdf_reader import get_page_count
@@ -73,6 +74,14 @@ def course_progress(course_id: int):
     if progress is None:
         raise HTTPException(404, "Course not found")
     return progress
+
+
+@app.get("/courses/{course_id}/mistakes")
+def course_mistakes(course_id: int):
+    review = get_course_mistakes(course_id)
+    if review is None:
+        raise HTTPException(404, "Course not found")
+    return review
 
 
 @app.patch("/practice-sets/{practice_set_id}/course")

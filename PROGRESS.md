@@ -14,15 +14,17 @@ CoursePilot turns selected PDF pages into targeted practice questions with solut
 - `POST /attempts` validates JSON with `AttemptCreate` and calls `record_attempt` to save the question ID, correctness and timestamp. It returns `201` with the attempt ID and maps the foreign-key failure for a missing question to `404`. After revealing a solution in React, “Got it wrong” sends the question ID and `false`, and “Got it right” sends the question ID and `true`.
 - React renders math with KaTeX and waits for save confirmation before advancing. Attempt history persists in SQLite. Leaving a session resets its in-memory summary.
 - Library users can create a named course, assign or move sets, and filter by course or Unassigned. The nullable `practice_sets.course_id` foreign key preserves legacy sets and their PDF labels. New sets also start unassigned.
-- `GET /courses/{course_id}/progress` counts first recorded attempts per question across assigned sets. The UI displays counts and percentages. The query merges topic labels that differ only by surrounding spaces or ASCII capitalization. It does not resolve synonyms.
+- `GET /courses/{course_id}/progress` counts correct and total attempts across assigned sets, including retries. The UI always shows both the running count and the percentage. The query merges topic labels that differ only by surrounding spaces or ASCII capitalization. It does not resolve synonyms.
 - The course slice passed 23 pytest tests, lint and a Vite build. An isolated mobile browser check covered creating a course, assigning an existing set with an attempt, displaying the score, and unassigning the set.
+- `GET /courses/{course_id}/mistakes` returns questions whose latest recorded attempt was wrong, newest mistakes first. The Library opens them in the shared study view and preserves the course filter on return. A correct retry clears a question immediately, and a later wrong answer puts it back. The queue comes from existing attempts and requires no migration or Gemini call.
+- Mistake review passed an isolated mobile browser check. The API tests verify that a correct retry clears a question and adds to running topic progress.
 - Milestone 1 passed 22 pytest tests, lint and a production build locally and in GitHub Actions on commit `6a65e11`. A browser walkthrough exercised the sample, save failure and retry, results and mobile layout with isolated SQLite. Gemini was mocked for generation.
-- Remaining limits include self-rated answers, no cross-session review yet and no independent mathematical validation. A retry after a lost server response could duplicate an attempt.
+- Remaining limits include self-rated answers and no independent mathematical validation. A retry after a lost server response could duplicate an attempt.
 
 ## Agreed roadmap
 
 1. Portfolio release for January recruiting. Published on `main` after Owen reviewed the demo. AI handled UI, setup, documentation and additional test coverage on top of Owen’s attempt endpoint, persistence work and button integration.
-2. Personalization (in progress). Course organization and first-attempt topic progress are implemented. Next, define what puts a question in the mistake queue and how a successful retry affects it. Use that history to recommend targeted practice.
+2. Personalization (in progress). Course organization, running topic progress and the latest-wrong mistake queue are implemented. Next, use the history to recommend targeted practice.
 3. AI reliability and exam preparation. Evaluate correctness and source grounding against reviewed examples, then explore timed sessions and exam goals.
 4. Expand based on student feedback. Validate demand before adding scheduling, adaptive difficulty or agents.
 

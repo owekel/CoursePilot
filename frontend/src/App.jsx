@@ -10,6 +10,7 @@ function App() {
     const [view, setView] = useState("Home");
     const [sets, setSets] = useState([]);
     const [current, setCurrent] = useState(null);
+    const [courseFilter, setCourseFilter] = useState("all");
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
 
@@ -90,7 +91,8 @@ function App() {
                 ) : view === "Practice" ? (
                     <PracticeSet practiceSet={current} onExit={() => navigate("Library")} />
                 ) : view === "Library" && !busy ? (
-                    <CourseLibrary sets={sets} onSelected={open} onAssigned={(id, courseId) =>
+                    <CourseLibrary sets={sets} filter={courseFilter} setFilter={setCourseFilter}
+                        onReview={start} onSelected={open} onAssigned={(id, courseId) =>
                         setSets(previous => previous.map(set => set.id === id ? { ...set, course_id: courseId } : set))
                     }/>
                 ) : (

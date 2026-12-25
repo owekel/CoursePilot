@@ -37,7 +37,9 @@ The CLI is also available via `python main.py` with the virtual environment acti
 
 ### Organize sets and see progress
 
-Open **Library**, add a course such as **MATH 115**, and use **Assign course** on each relevant set. Existing sets start unassigned and retain their original titles and attempts. Select a course under **Show sets** to see how many questions you answered correctly on the first recorded attempt in each topic. Retries remain in the attempt history.
+Open **Library**, add a course such as **MATH 115**, and use **Assign course** on each relevant set. Existing sets start unassigned and retain their original titles and attempts. Select a course under **Show sets** to see the running count and percentage of correct attempts by topic, including retries.
+
+Choose **Review mistakes** to retry questions you most recently marked wrong, newest mistakes first. A correct retry clears the question from the queue immediately and counts toward topic progress. The full attempt history remains in SQLite.
 
 ## How it works
 
@@ -71,4 +73,4 @@ Tests use temporary storage and mocked AI generation. Coverage includes database
 
 ## Direction
 
-CoursePilot is a single-user local app. Course progress uses first attempts so repeatedly answering one question does not dominate a topic score. The next step is turning stored mistakes into a review queue and targeted practice recommendations.
+CoursePilot is a single-user local app. Course progress summarizes recorded practice. The next step is using topic performance and mistake history to recommend targeted practice.

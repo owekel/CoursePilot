@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { createCourse, getCourses, getCourseProgress } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { createCourse, getCourses, getCourseMistakes, getCourseProgress } from "../api";
 import PracticeSetList from "./PracticeSetList";
 
 function CourseProgress({ courseId, sets }) {
@@ -20,7 +20,7 @@ function CourseProgress({ courseId, sets }) {
     return (
         <section className="panel sheet course-progress">
             <h2>Topic progress</h2>
-            <p>First recorded attempt per question. Retries don’t change these scores.</p>
+            <p>Correct answers out of all inital attempts and retries.</p>
             {!current ? <p role="status">Loading progress…</p> : current.error ? (
                 <div role="alert">
                     <p>Couldn’t load topic progress.</p>
@@ -32,7 +32,9 @@ function CourseProgress({ courseId, sets }) {
                 <ul>{current.progress.topics.map(({ topic, correct, attempted }) => (
                     <li key={topic}>
                         <strong>{topic}</strong>
-                        <span>{correct} of {attempted} correct · {Math.round(100 * correct / attempted)}%</span>
+                        <span>
+                            {correct} of {attempted} correct · {Math.round(100 * correct / attempted)}%
+                        </span>
                     </li>
                 ))}</ul>
             )}
@@ -40,9 +42,44 @@ function CourseProgress({ courseId, sets }) {
     );
 }
 
-export default function CourseLibrary({ sets, onSelected, onAssigned }) {
+function MistakeReview({ courseId, onStart }) {
+    const request = useRef(null);
+    const [status, setStatus] = useState("idle");
+
+    useEffect(() => () => request.current?.abort(), []);
+
+    async function startReview() {
+        const controller = new AbortController();
+        request.current = controller;
+        setStatus("loading");
+        try {
+            const { course, questions } = await getCourseMistakes(courseId, controller.signal);
+            if (controller.signal.aborted) return;
+            if (questions.length === 0) {
+                setStatus("empty");
+                return;
+            }
+            onStart({ course: course.name, questions, isReview: true });
+        } catch {
+            if (!controller.signal.aborted) setStatus("error");
+        }
+    }
+
+    return (
+        <section className="panel sheet">
+            <h2>Mistake review</h2>
+            <p>Retry questions you last got wrong.</p>
+            <button className="primary" onClick={startReview} disabled={status === "loading"}>
+                {status === "loading" ? "Loading mistakes…" : "Review mistakes"}
+            </button>
+            {status === "empty" && <p role="status">No mistakes to review for this course.</p>}
+            {status === "error" && <p role="alert">Couldn’t load mistakes. Try again.</p>}
+        </section>
+    );
+}
+
+export default function CourseLibrary({ sets, filter, setFilter, onSelected, onAssigned, onReview }) {
     const [courses, setCourses] = useState(null);
-    const [filter, setFilter] = useState("all");
     const [listError, setListError] = useState(false);
     const [version, setVersion] = useState(0);
     const [formError, setFormError] = useState("");
@@ -104,6 +141,7 @@ export default function CourseLibrary({ sets, onSelected, onAssigned }) {
                 }}>Retry</button></p> : !courses && <p role="status">Loading courses…</p>}
             </section>
             {courseId > 0 && <CourseProgress key={courseId} courseId={courseId} sets={sets}/>}
+            {courseId > 0 && <MistakeReview key={courseId} courseId={courseId} onStart={onReview}/>}
             <div className="section-title"><h2>Practice sets</h2></div>
             <PracticeSetList sets={visibleSets} courses={courses} onSelected={onSelected}
                 onAssigned={onAssigned}
