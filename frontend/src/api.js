@@ -5,7 +5,8 @@ export async function generatePracticeSet(
     startPage,
     endPage,
     numQuestions,
-    difficulty
+    difficulty,
+    target
 ) {
     const formData = new FormData();
 
@@ -14,6 +15,10 @@ export async function generatePracticeSet(
     formData.append("end_page", endPage);
     formData.append("num_questions", numQuestions);
     formData.append("difficulty", difficulty);
+    if (target) {
+        formData.append("target_topic", target.recommendation.topic);
+        formData.append("course_id", target.course.id);
+    }
 
     const response = await fetch(
         `${BASE_URL}/practice-sets/generate`,
@@ -115,4 +120,8 @@ export function getCourseProgress(id, signal) {
 
 export function getCourseMistakes(id, signal) {
     return courseRequest(`/courses/${id}/mistakes`, { signal });
+}
+
+export function getTargetedPractice(id, signal) {
+    return courseRequest(`/courses/${id}/targeted-practice`, { signal });
 }

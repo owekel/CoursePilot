@@ -11,6 +11,7 @@ function App() {
     const [sets, setSets] = useState([]);
     const [current, setCurrent] = useState(null);
     const [courseFilter, setCourseFilter] = useState("all");
+    const [generationTarget, setGenerationTarget] = useState(null);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
 
@@ -45,6 +46,11 @@ function App() {
         navigate("Practice");
     }
 
+    function openGenerator(target = null) {
+        setGenerationTarget(target);
+        navigate("Create");
+    }
+
     async function open(id) {
         setBusy(true);
         setError("");
@@ -77,7 +83,7 @@ function App() {
                         <button key={page} aria-current={view === page ? "page" : undefined}
                             onClick={() => navigate(page)}>{page}</button>
                     )}
-                    <button className="primary" onClick={() => navigate("Create")}>
+                    <button className="primary" onClick={() => openGenerator()}>
                         <Plus size={18}/>New set
                     </button>
                 </nav>
@@ -87,12 +93,12 @@ function App() {
                     <button onClick={refresh}><RefreshCw size={15}/>Retry</button>
                 </div>}
                 {view === "Create" ? (
-                    <GenerateForm onGenerated={set => { start(set); refresh(); }} />
+                    <GenerateForm target={generationTarget} onGenerated={set => { start(set); refresh(); }} />
                 ) : view === "Practice" ? (
                     <PracticeSet practiceSet={current} onExit={() => navigate("Library")} />
                 ) : view === "Library" && !busy ? (
                     <CourseLibrary sets={sets} filter={courseFilter} setFilter={setCourseFilter}
-                        onReview={start} onSelected={open} onAssigned={(id, courseId) =>
+                        onReview={start} onGenerate={openGenerator} onSelected={open} onAssigned={(id, courseId) =>
                         setSets(previous => previous.map(set => set.id === id ? { ...set, course_id: courseId } : set))
                     }/>
                 ) : (

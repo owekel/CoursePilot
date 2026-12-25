@@ -18,13 +18,16 @@ CoursePilot turns selected PDF pages into targeted practice questions with solut
 - The course slice passed 23 pytest tests, lint and a Vite build. An isolated mobile browser check covered creating a course, assigning an existing set with an attempt, displaying the score, and unassigning the set.
 - `GET /courses/{course_id}/mistakes` returns questions whose latest recorded attempt was wrong, newest mistakes first. The Library opens them in the shared study view and preserves the course filter on return. A correct retry clears a question immediately, and a later wrong answer puts it back. The queue comes from existing attempts and requires no migration or Gemini call.
 - Mistake review passed an isolated mobile browser check. The API tests verify that a correct retry clears a question and adds to running topic progress.
+- `GET /courses/{course_id}/targeted-practice` recommends the lowest running accuracy among topics with recorded misses. It breaks accuracy ties by distinct unresolved mistakes, then by total attempts. It recommends a topic even after a successful retry clears its queue or when too few fresh questions are saved.
+- A targeted session includes a retry when a mistake remains unresolved, plus two fresh questions scored separately. Saved questions with no recorded attempts come first. Exact duplicate saved prompts do not supply fresh questions. `Generate more` asks for PDF pages on the recommended topic, requests only the missing questions, and saves them under the selected course.
+- Targeted practice passed 25 pytest tests, frontend lint and build. An isolated browser check reproduced a 1-of-13 Projections score with no unresolved mistakes, uploaded a real PDF with Gemini mocked, completed the fresh-only session and reopened the generated set's course library.
 - Milestone 1 passed 22 pytest tests, lint and a production build locally and in GitHub Actions on commit `6a65e11`. A browser walkthrough exercised the sample, save failure and retry, results and mobile layout with isolated SQLite. Gemini was mocked for generation.
 - Remaining limits include self-rated answers and no independent mathematical validation. A retry after a lost server response could duplicate an attempt.
 
 ## Agreed roadmap
 
 1. Portfolio release for January recruiting. Published on `main` after Owen reviewed the demo. AI handled UI, setup, documentation and additional test coverage on top of Owen’s attempt endpoint, persistence work and button integration.
-2. Personalization (in progress). Course organization, running topic progress and the latest-wrong mistake queue are implemented. Next, use the history to recommend targeted practice.
+2. Personalization (in progress). Course organization, running topic progress, mistake review and targeted practice with a PDF-backed generation fallback are implemented. Next, evaluate whether recommendations are useful in real study sessions.
 3. AI reliability and exam preparation. Evaluate correctness and source grounding against reviewed examples, then explore timed sessions and exam goals.
 4. Expand based on student feedback. Validate demand before adding scheduling, adaptive difficulty or agents.
 

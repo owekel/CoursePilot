@@ -1,6 +1,59 @@
-import { useEffect, useRef, useState } from "react";
-import { createCourse, getCourses, getCourseMistakes, getCourseProgress } from "../api";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { createCourse, getCourses, getCourseMistakes, getCourseProgress, getTargetedPractice } from "../api";
 import PracticeSetList from "./PracticeSetList";
+
+function TargetedPractice({ courseId, sets, onStart, onGenerate }) {
+    const [result, setResult] = useState(null);
+    const [version, setVersion] = useState(0);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        getTargetedPractice(courseId, controller.signal)
+            .then(data => {
+                if (!controller.signal.aborted) setResult({ sets, data });
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setResult({ sets, error: true });
+            });
+        return () => controller.abort();
+    }, [courseId, sets, version]);
+
+    const current = result?.sets === sets ? result : null;
+    const recommendation = current?.data?.recommendation;
+    const ready = recommendation?.fresh_questions.length === 2;
+
+    return (
+        <section className="panel sheet">
+            <h2>Targeted practice</h2>
+            {!current ? <p role="status">Looking for a topic to practice…</p> : current.error ? (
+                <div role="alert">
+                    <p>Couldn’t load a recommendation.</p>
+                    <button onClick={() => { setResult(null); setVersion(value => value + 1); }}>Retry</button>
+                </div>
+            ) : recommendation ? (
+                <>
+                    <h3>{recommendation.topic}</h3>
+                    <p>{recommendation.correct} of {recommendation.attempted} correct · {Math.round(100 * recommendation.correct / recommendation.attempted)}%</p>
+                    {recommendation.unresolved_count > 0 && <p>
+                        {recommendation.unresolved_count} unresolved {recommendation.unresolved_count === 1 ? "mistake" : "mistakes"}
+                    </p>}
+                    <p>{ready
+                        ? (recommendation.retry_question ? "Retry one missed question, then try two unattempted questions." : "Try two unattempted questions on this topic.")
+                        : (recommendation.fresh_questions.length === 1
+                            ? "One fresh question is ready. Generate one more to start practice."
+                            : "Generate two fresh questions to start practice. Choose PDF pages that cover this topic.")}</p>
+                    {ready ? <button className="primary" onClick={() => onStart({
+                        course: current.data.course.name,
+                        targetTopic: recommendation.topic,
+                        hasRetry: Boolean(recommendation.retry_question),
+                        questions: [recommendation.retry_question, ...recommendation.fresh_questions].filter(Boolean),
+                    })}>Start targeted practice</button> :
+                        <button className="primary" onClick={() => onGenerate(current.data)}>Generate more</button>}
+                </>
+            ) : <p>Topics with missed answers will appear here.</p>}
+        </section>
+    );
+}
 
 function CourseProgress({ courseId, sets }) {
     const [result, setResult] = useState(null);
@@ -20,7 +73,7 @@ function CourseProgress({ courseId, sets }) {
     return (
         <section className="panel sheet course-progress">
             <h2>Topic progress</h2>
-            <p>Correct answers out of all inital attempts and retries.</p>
+            <p>Correct answers out of all initial attempts and retries.</p>
             {!current ? <p role="status">Loading progress…</p> : current.error ? (
                 <div role="alert">
                     <p>Couldn’t load topic progress.</p>
@@ -78,7 +131,7 @@ function MistakeReview({ courseId, onStart }) {
     );
 }
 
-export default function CourseLibrary({ sets, filter, setFilter, onSelected, onAssigned, onReview }) {
+export default function CourseLibrary({ sets, filter, setFilter, onSelected, onAssigned, onReview, onGenerate }) {
     const [courses, setCourses] = useState(null);
     const [listError, setListError] = useState(false);
     const [version, setVersion] = useState(0);
@@ -140,8 +193,11 @@ export default function CourseLibrary({ sets, filter, setFilter, onSelected, onA
                     setVersion(v => v + 1);
                 }}>Retry</button></p> : !courses && <p role="status">Loading courses…</p>}
             </section>
-            {courseId > 0 && <CourseProgress key={courseId} courseId={courseId} sets={sets}/>}
-            {courseId > 0 && <MistakeReview key={courseId} courseId={courseId} onStart={onReview}/>}
+            {courseId > 0 && <Fragment key={courseId}>
+                <TargetedPractice courseId={courseId} sets={sets} onStart={onReview} onGenerate={onGenerate}/>
+                <CourseProgress courseId={courseId} sets={sets}/>
+                <MistakeReview courseId={courseId} onStart={onReview}/>
+            </Fragment>}
             <div className="section-title"><h2>Practice sets</h2></div>
             <PracticeSetList sets={visibleSets} courses={courses} onSelected={onSelected}
                 onAssigned={onAssigned}

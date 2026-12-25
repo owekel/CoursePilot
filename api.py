@@ -8,7 +8,7 @@ from database import (
     get_practice_sets, initialize_database, load_full_practice_set,
     record_attempt, save_full_practice_set,
     assign_set_to_course, create_course, get_course_progress, list_courses,
-    get_course_mistakes,
+    get_course_mistakes, get_targeted_practice,
 )
 from sample import sample_set
 from pdf_reader import get_page_count
@@ -84,6 +84,14 @@ def course_mistakes(course_id: int):
     return review
 
 
+@app.get("/courses/{course_id}/targeted-practice")
+def course_targeted_practice(course_id: int):
+    practice = get_targeted_practice(course_id)
+    if practice is None:
+        raise HTTPException(404, "Course not found")
+    return practice
+
+
 @app.patch("/practice-sets/{practice_set_id}/course")
 def update_set_course(practice_set_id: int, assignment: CourseAssignment):
     try:
@@ -143,7 +151,16 @@ def generate_practice_set(
     start_page: int = Form(..., ge=1),
     end_page: int = Form(..., ge=1),
     num_questions: int = Form(..., ge=1, le=10),
-    difficulty: str = Form(...)):
+    difficulty: str = Form(...),
+    target_topic: str | None = Form(None),
+    course_id: int | None = Form(None, gt=0),
+):
+    if target_topic is not None:
+        target_topic = target_topic.strip()
+        if not target_topic:
+            raise HTTPException(422, "Provide a topic to focus on")
+    if course_id is not None and not any(course["id"] == course_id for course in list_courses()):
+        raise HTTPException(404, "Course not found")
 
     if difficulty not in ("easy", "medium", "hard", "mixed"):
         raise HTTPException(400, "Invalid difficulty")
@@ -185,7 +202,7 @@ def generate_practice_set(
         try:
             practice_set_id, practice_set = create_practice_set(
                 pdf_path, start_page, end_page,
-                num_questions, difficulty
+                num_questions, difficulty, target_topic=target_topic, course_id=course_id
             )
         except ValueError as error:
             raise HTTPException(502, "Could not generate a valid practice set.") from error

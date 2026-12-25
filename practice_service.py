@@ -9,7 +9,8 @@ from database import save_full_practice_set, load_full_practice_set
 
 
 def create_practice_set(
-    pdf_path, start_page, end_page, num_questions, difficulty):
+    pdf_path, start_page, end_page, num_questions, difficulty, *, target_topic=None, course_id=None
+):
     pdf_path = Path(pdf_path)
 
     # 1. PDF rendering
@@ -25,7 +26,8 @@ def create_practice_set(
         practice_set = generate_practice_questions(
             image_paths,
             num_questions,
-            difficulty
+            difficulty,
+            target_topic=target_topic,
         )
 
     # 3. Validate the generated questions
@@ -41,6 +43,11 @@ def create_practice_set(
     )
     practice_set["requested_difficulty"] = difficulty
     practice_set["requested_count"] = num_questions
+    if course_id is not None:
+        practice_set["course_id"] = course_id
+    if target_topic is not None:
+        for question in practice_set["questions"]:
+            question["topic"] = target_topic
 
     # 5. Save to SQLite
     practice_set_id = save_full_practice_set(practice_set)

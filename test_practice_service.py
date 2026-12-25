@@ -16,7 +16,7 @@ def test_temporary_file_isolation(monkeypatch):
 
         return [image_path]
 
-    def fake_generate(image_paths, num_questions, difficulty):
+    def fake_generate(image_paths, num_questions, difficulty, *, target_topic=None):
         assert image_paths[0].exists()
 
         return {"questions": []}

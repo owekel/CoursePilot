@@ -31,7 +31,7 @@ schema = {
     "required": ["questions"]
 }
 
-def generate_practice_questions(image_paths, num_questions, difficulty):
+def generate_practice_questions(image_paths, num_questions, difficulty, *, target_topic=None):
     client = genai.Client()
     
     images = []
@@ -79,6 +79,13 @@ def generate_practice_questions(image_paths, num_questions, difficulty):
     - Enclose inline math in $...$ and displayed equations in $$...$$.
     
     """
+
+    if target_topic is not None:
+        prompt += f"""
+        Focus all questions on this topic label: {json.dumps(target_topic)}.
+        Use the selected pages as the source. If the pages do not cover that topic,
+        return a JSON object with an empty questions array.
+        """
 
     try:
         response = client.models.generate_content(

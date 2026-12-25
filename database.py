@@ -95,8 +95,8 @@ def save_full_practice_set(practice_set, db_path = "data/coursepilot.db"):
         requested_count = practice_set.get("requested_count")
 
         cursor.execute(
-        "INSERT INTO practice_sets (course, created_at, start_page, end_page, requested_difficulty, requested_count) VALUES (?, ?, ?, ?, ?, ?)",
-        (course, created_at, start_page, end_page, requested_difficulty, requested_count)
+        "INSERT INTO practice_sets (course, created_at, start_page, end_page, requested_difficulty, requested_count, course_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (course, created_at, start_page, end_page, requested_difficulty, requested_count, practice_set.get("course_id"))
         )   
 
         practice_set_id = cursor.lastrowid
@@ -320,6 +320,102 @@ def get_course_mistakes(course_id, db_path="data/coursepilot.db"):
             ORDER BY latest.id DESC
         """, (course_id,))
         return {"course": dict(course), "questions": [dict(row) for row in questions]}
+
+
+def get_targeted_practice(course_id, db_path="data/coursepilot.db"):
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        course = connection.execute(
+            "SELECT id, name FROM courses WHERE id = ?", (course_id,)
+        ).fetchone()
+        if course is None:
+            return None
+
+        rows = connection.execute("""
+            WITH course_questions AS (
+                SELECT q.id, q.question, q.solution, q.difficulty, q.type,
+                       TRIM(q.topic) AS topic, LOWER(TRIM(q.topic)) AS topic_key,
+                       latest.id AS latest_id, latest.is_correct
+                FROM practice_sets s
+                JOIN questions q ON q.practice_set_id = s.id
+                LEFT JOIN attempts latest ON latest.id = (
+                    SELECT MAX(a.id) FROM attempts a WHERE a.question_id = q.id
+                )
+                WHERE s.course_id = ? AND TRIM(q.topic) <> ''
+            ),
+            fresh_questions AS (
+                SELECT MIN(q.id) AS id, q.topic_key
+                FROM course_questions q
+                WHERE q.latest_id IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM course_questions seen
+                    WHERE seen.topic_key = q.topic_key AND seen.latest_id IS NOT NULL
+                      AND TRIM(seen.question) = TRIM(q.question)
+                )
+                GROUP BY q.topic_key, TRIM(q.question)
+            ),
+            topic_stats AS (
+                SELECT q.topic_key, MIN(q.topic) AS topic, COUNT(*) AS attempted,
+                       SUM(a.is_correct) AS correct
+                FROM course_questions q
+                JOIN attempts a ON a.question_id = q.id
+                GROUP BY q.topic_key
+                HAVING SUM(a.is_correct) < COUNT(*)
+            ),
+            open_mistakes AS (
+                SELECT topic_key, COUNT(*) AS unresolved_count, MAX(latest_id) AS retry_id
+                FROM course_questions
+                WHERE is_correct = 0
+                GROUP BY topic_key
+            ),
+            recommended_topic AS (
+                SELECT stats.*, COALESCE(m.unresolved_count, 0) AS unresolved_count, m.retry_id
+                FROM topic_stats stats
+                LEFT JOIN open_mistakes m ON m.topic_key = stats.topic_key
+                ORDER BY 1.0 * stats.correct / stats.attempted, unresolved_count DESC,
+                         stats.attempted DESC, stats.topic_key
+                LIMIT 1
+            ),
+            selected AS (
+                SELECT q.id, 0 AS stage
+                FROM course_questions q
+                JOIN recommended_topic t ON q.latest_id = t.retry_id
+                UNION ALL
+                SELECT id, 1 AS stage FROM (
+                    SELECT f.id FROM fresh_questions f
+                    JOIN recommended_topic t ON f.topic_key = t.topic_key
+                    ORDER BY f.id
+                    LIMIT 2
+                )
+            )
+            SELECT q.id, q.question, q.solution, q.difficulty, q.type, q.topic,
+                   t.topic AS target_topic, t.unresolved_count, t.correct, t.attempted, s.stage
+            FROM recommended_topic t
+            LEFT JOIN selected s ON 1 = 1
+            LEFT JOIN course_questions q ON q.id = s.id
+            ORDER BY s.stage, s.id
+        """, (course_id,)).fetchall()
+        recommendation = None
+        if rows:
+            topic = rows[0]
+            retry_question = None
+            fresh_questions = []
+            for row in rows:
+                if row["id"] is None:
+                    continue
+                question = {key: row[key] for key in ("id", "question", "solution", "difficulty", "type", "topic")}
+                if row["stage"] == 0:
+                    retry_question = question
+                else:
+                    fresh_questions.append(question)
+            recommendation = {
+                "topic": topic["target_topic"],
+                "correct": topic["correct"],
+                "attempted": topic["attempted"],
+                "unresolved_count": topic["unresolved_count"],
+                "retry_question": retry_question,
+                "fresh_questions": fresh_questions,
+            }
+        return {"course": dict(course), "recommendation": recommendation}
 
 
 if __name__ == "__main__":

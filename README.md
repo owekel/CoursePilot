@@ -41,6 +41,8 @@ Open **Library**, add a course such as **MATH 115**, and use **Assign course** o
 
 Choose **Review mistakes** to retry questions you most recently marked wrong, newest mistakes first. A correct retry clears the question from the queue immediately and counts toward topic progress. The full attempt history remains in SQLite.
 
+**Targeted practice** recommends the topic with the lowest running accuracy among topics with recorded misses. Distinct unresolved mistakes break accuracy ties. A session includes a retry when there is an unresolved mistake, plus two fresh questions with a separate score. Saved questions come first. If you need more, **Generate more** opens the PDF form with the course and topic filled in and generates only the missing questions.
+
 ## How it works
 
 ```mermaid
@@ -73,4 +75,4 @@ Tests use temporary storage and mocked AI generation. Coverage includes database
 
 ## Direction
 
-CoursePilot is a single-user local app. Course progress summarizes recorded practice. The next step is using topic performance and mistake history to recommend targeted practice.
+CoursePilot is a single-user local app. Saved practice works without a Gemini key. Optional generation needs a free-tier key and a PDF that covers the topic.
